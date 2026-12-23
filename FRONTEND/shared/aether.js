@@ -19,7 +19,7 @@
   var APP_BASE = location.pathname.indexOf("/app/") === 0 ? "/app" : "";            // FRONTEND is mounted here by the backend
   var API_BASE = "/api";
   var PAGE = "aether_authentication"; // overwritten below
-  var DEMO_MODE = true;
+  var DEMO_MODE = false;
   var IMAGE_BASE = location.protocol === "file:"
     ? "../assets/"
     : (APP_BASE ? APP_BASE + "/assets/" : "/assets/");
@@ -303,6 +303,8 @@
         var found = demoHistory().filter(function (item) { return item.id === DEMO_TOUR_ID; })[0] || demoTour();
         return Promise.resolve({ tour: found });
       }
+      // The demo tour exists only in the browser, whichever account is signed in.
+      if (DEMO_MODE && id === DEMO_TOUR_ID) return Promise.resolve({ tour: demoTour() });
       return this.request("/tours/" + encodeURIComponent(id));
     },
     saveTour: function (id) {
@@ -796,6 +798,7 @@
         b.removeAttribute("onclick");
         b.dataset.aetherHandled = "1";
         b.addEventListener("click", function (e) {
+        if (!DEMO_MODE) { e.preventDefault(); toast("Please sign in with email and password.", "error"); return; }
           e.preventDefault();
           googleEmailDialog().then(function (email) {
             b.disabled = true;
@@ -917,6 +920,7 @@
     }
 
     function addUrlInput() {
+      if (!DEMO_MODE) return;
       if (!dropzone || $("#aether-before-url")) return;
       var wrap = document.createElement("div");
       wrap.style.cssText = "margin-top:16px;display:flex;gap:8px;align-items:center;";
@@ -1072,6 +1076,8 @@
       return;
     }
 
+    if (!DEMO_MODE) { runRealGeneration(d); return; }
+
     toast("Generating demo redesign...");
     var pct = 0;
     var fakeTimer = setInterval(function () {
@@ -1098,6 +1104,43 @@
       }
       location.href = page("aether_explore_results") + "?tour=" + DEMO_TOUR_ID;
     }, 3000);
+
+    function runRealGeneration(draft) {
+      var stopped = false;
+      var stop = findButtonByText(/cancel generation/i);
+      var jobId = "";
+      if (stop) {
+        stop.dataset.aetherHandled = "1";
+        stop.addEventListener("click", function (e) {
+          e.preventDefault(); stopped = true;
+          var done = function () { location.href = page("aether_upload_room"); };
+          if (!jobId) return done();
+          AetherAPI.request("/generation/jobs/" + jobId + "/cancel", { method: "POST" }).then(done, done);
+        });
+      }
+      function fail(err) { toast(err.message || "Generation failed.", "error"); }
+      function poll() {
+        if (stopped) return;
+        AetherAPI.request("/generation/jobs/" + jobId).then(function (res) {
+          var job = res.job || res;
+          setProgress(job.progress);
+          if (job.state === "completed") {
+            var id = job.result_tour_ids[0];
+            Draft.set({ tourId: id });
+            location.href = page("aether_explore_results") + "?tour=" + id;
+          } else if (job.state === "failed" || job.state === "cancelled") {
+            fail(new Error(job.error || "Generation stopped."));
+          } else {
+            setTimeout(poll, 2000);
+          }
+        }).catch(fail);
+      }
+      setProgress(0);
+      AetherAPI.createTour({
+        uploadId: draft.uploadId, roomType: draft.roomType || "living_room",
+        style: draft.style || "modern", requirements: draft.requirements || {},
+      }).then(function (res) { jobId = res.jobId; poll(); }).catch(fail);
+    }
 
     function setProgress(p) {
       var v = Math.round(p);

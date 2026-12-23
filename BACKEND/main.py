@@ -12,6 +12,7 @@ from .config import Settings
 from .database import Database, utc_now
 from .routers import auth, jobs, media, tours, uploads, users
 from .services.auth import AuthService
+from .services.csp import build_csp
 from .services.exports import ExportService
 from .services.generation import GenerationService
 from .services.security import Limit, RateLimiter
@@ -28,6 +29,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
     sharing_service = SharingService(settings, database)
     export_service = ExportService(settings)
     limiter = RateLimiter(settings.rate_limit_enabled)
+    csp = build_csp(_frontend_root(settings))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -77,12 +79,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data: blob:; "
-            "style-src 'self' 'unsafe-inline'; script-src 'self'; "
-            "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
-        )
+        response.headers.setdefault("Content-Security-Policy", csp)
         return response
 
     @app.get("/api/health", tags=["system"])

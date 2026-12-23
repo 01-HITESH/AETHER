@@ -12,6 +12,7 @@ from PIL import Image, ImageEnhance, ImageOps
 from ..config import Settings
 from ..database import Database, utc_now
 from ..providers import CloudProvider, ComfyUIProvider, LocalDemoProvider
+from ..providers.gemini import GeminiProvider
 from ..providers.base import GenerationCancelled, GenerationRequest, ProviderError
 from ..repositories.jobs import JobsRepository
 from ..repositories.tours import ToursRepository, room_label, style_label, tour_to_dict
@@ -28,6 +29,7 @@ class GenerationService:
         self.storage = StorageService(settings, database)
         self.providers = {
             "local_demo": LocalDemoProvider(),
+            "gemini": GeminiProvider(settings.gemini_api_key, settings.gemini_model),
             "comfyui": ComfyUIProvider(settings.comfyui_url, settings.comfyui_workflow_path),
             "cloud": CloudProvider(settings.cloud_generation_url, settings.cloud_generation_api_key),
         }
@@ -56,6 +58,8 @@ class GenerationService:
         aliases = {"local": "local_demo", "demo": "local_demo", "comfy": "comfyui"}
         name = aliases.get(name, name)
         if name == "auto":
+            if self.settings.gemini_api_key:
+                return "gemini"
             if self.settings.comfyui_workflow_path:
                 return "comfyui"
             if self.settings.cloud_generation_url:
@@ -74,6 +78,8 @@ class GenerationService:
             "local-demo-v2" if provider == "local_demo" else self.settings.generation_model
         )
         variant_count = min(4, max(1, int(payload.variantCount or self.settings.generation_variants)))
+        if provider == "gemini":
+            model, variant_count = self.settings.gemini_model, 1  # each image is billed
         seeds = [int(seed) & 0x7FFFFFFF for seed in payload.seeds[:variant_count]]
         while len(seeds) < variant_count:
             seeds.append(random.SystemRandom().randint(1, 2_147_483_647))
@@ -193,7 +199,8 @@ class GenerationService:
             image = Image.open(result.image_path).convert("RGB")
             pano_path = tour_dir / "panorama.jpg"
             thumb_path = tour_dir / "thumbnail.jpg"
-            make_panorama(image).save(pano_path, "JPEG", quality=91, optimize=True)
+            ai_pano = result.metadata.pop("pano_source", "")
+            (Image.open(ai_pano) if ai_pano else make_panorama(image)).save(pano_path, "JPEG", quality=91, optimize=True)
             make_thumbnail(image).save(thumb_path, "JPEG", quality=90, optimize=True)
             title = f"{style_label(job['style'])} {room_label(job['room_type'])} {index + 1}"
             metadata = {

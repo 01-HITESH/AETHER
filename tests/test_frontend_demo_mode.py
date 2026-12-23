@@ -5,7 +5,7 @@ from pathlib import Path
 
 def test_frontend_demo_mode_is_disabled_by_default():
     source = Path("FRONTEND/shared/aether.js").read_text(encoding="utf-8")
-    assert "var DEMO_MODE = true;" in source
+    assert "var DEMO_MODE = false;" in source
     assert "IMAGE_BASE + \"living-room.jpg\"" in source
     assert "IMAGE_BASE + \"room-before.jpg\"" in source
     assert "wireDashboardProjectScroll" in source

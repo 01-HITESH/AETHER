@@ -66,6 +66,7 @@
   geometry.scale(-1, 1, 1);
   var material = new THREE.MeshBasicMaterial({ color: 0x1b1b1d });
   var sphere = new THREE.Mesh(geometry, material);
+  sphere.rotation.y = Math.PI; // face the middle of the panorama on load
   scene.add(sphere);
 
   // --- View state -----------------------------------------------------------
@@ -173,7 +174,9 @@
   function loadTourTexture(tour) {
     var panoUrl = tourPanoUrl(tour);
     var afterUrl = tourAfterUrl(tour);
-    if (afterUrl) {
+    if (panoUrl && tour.id !== "demo-static-tour") {
+      applyTexture(panoUrl);
+    } else if (afterUrl) {
       showError("Generating 360 view from after image...");
       generatePanoramaFromAfter(afterUrl, applyCanvasTexture, function () {
         if (panoUrl) applyTexture(panoUrl);

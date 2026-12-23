@@ -35,6 +35,8 @@ class Settings:
     cloud_generation_url: str
     cloud_generation_api_key: str
     google_client_ids: tuple[str, ...]
+    gemini_api_key: str
+    gemini_model: str
     smtp_host: str
     smtp_port: int
     smtp_username: str
@@ -85,6 +87,8 @@ class Settings:
             cloud_generation_url=os.getenv("AETHER_CLOUD_GENERATION_URL", "").strip(),
             cloud_generation_api_key=os.getenv("AETHER_CLOUD_GENERATION_API_KEY", "").strip(),
             google_client_ids=google_ids,
+            gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+            gemini_model=os.getenv("AETHER_GEMINI_MODEL", "gemini-3.1-flash-image").strip(),
             smtp_host=os.getenv("AETHER_SMTP_HOST", "").strip(),
             smtp_port=int(os.getenv("AETHER_SMTP_PORT", "587")),
             smtp_username=os.getenv("AETHER_SMTP_USERNAME", "").strip(),
